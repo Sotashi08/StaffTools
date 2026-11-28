@@ -72,7 +72,12 @@ public class PlayerResolver {
                 continue;
             }
 
-            if (text.contains(dn)) {
+            // Word-bounded match: a display name that is only a
+            // substring of a longer word must not claim it (e.g. a
+            // "Mr67" display name inside "Mr670" or a prefix of a
+            // longer nick). This is what previously resolved the
+            // wrong player.
+            if (containsName(text, dn)) {
 
                 return Optional.of(
                         new PlayerContext(

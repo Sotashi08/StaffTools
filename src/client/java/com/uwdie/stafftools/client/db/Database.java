@@ -278,6 +278,48 @@ public final class Database {
         return false;
     }
 
+    /**
+     * Wipes every table (nicks, punishments, audit). Used by
+     * {@code /stdb cleardb}, which requires a double confirmation.
+     *
+     * @return the number of nick rows removed, or {@code -1} on error.
+     */
+    public int clearAll() {
+
+        int removed = 0;
+
+        try (Statement st = connection.createStatement()) {
+
+            try (var rs = st.executeQuery(
+                    "SELECT COUNT(*) FROM nicks")) {
+                if (rs.next()) removed = rs.getInt(1);
+            }
+
+            st.execute("DELETE FROM nicks");
+            st.execute("DELETE FROM punishments");
+            st.execute("DELETE FROM audit");
+
+            // external-content FTS5: 'delete-all' clears the index
+            // without touching the (already empty) content table.
+            // 'rebuild' would fail with "corrupt vtab" here.
+            try {
+                st.execute("INSERT INTO nicks_fts(nicks_fts) "
+                        + "VALUES('delete-all')");
+            } catch (SQLException ignored) {
+                // index cleanup is best-effort; the nicks table is
+                // already empty so search returns nothing regardless
+            }
+
+            return removed;
+
+        } catch (SQLException e) {
+            AuditLog.get().error(
+                    AuditCategory.ERROR,
+                    "DB clear-all failed: " + e.getMessage());
+            return -1;
+        }
+    }
+
     // ------------------------------------------------------------------
     // punishments
     // ------------------------------------------------------------------

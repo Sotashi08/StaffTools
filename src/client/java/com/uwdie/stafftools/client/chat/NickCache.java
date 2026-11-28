@@ -150,9 +150,39 @@ public final class NickCache {
 
     public void remember(PlayerContext player) {
 
-        if (player != null && player.name() != null) {
-            remember(player.name());
+        if (player == null || player.name() == null) {
+            return;
         }
+
+        String name = player.name();
+
+        if (name.isBlank() || !isValidNick(name)) {
+            return;
+        }
+
+        if (isIgnored(name)) {
+            return;
+        }
+
+        String key = name.toLowerCase();
+        CachedNick existing = nicks.get(key);
+
+        if (existing != null) {
+            // The nick is already known. Upgrade a placeholder
+            // (offline-UUID) entry to the authoritative online player
+            // so a stale cache row can never resolve to the wrong
+            // account. A real tab-list entry always wins.
+            if (existing.player.uuid() == null
+                    || !existing.player.uuid()
+                            .equals(player.uuid())) {
+                nicks.put(key, new CachedNick(player));
+            } else {
+                existing.touch();
+            }
+            return;
+        }
+
+        remember(name);
     }
 
     /** Takes a snapshot of everyone currently in the tab list. */
@@ -217,6 +247,9 @@ public final class NickCache {
                                 new PlayerContext(name, offlineUuid(name)))
                 );
             }
+            // If the nick is already cached (e.g. from the live tab
+            // list with a real UUID), keep that entry: the DB row only
+            // carries an offline UUID and must never downgrade it.
         }
     }
 
@@ -425,10 +458,24 @@ public final class NickCache {
         );
     }
 
+    /** Common rank/role prefixes that are never real nicks. */
+    static final java.util.Set<String> RANK_PREFIXES =
+            java.util.Set.of(
+                    "senior", "junior", "admin", "administrator",
+                    "moderator", "mod", "helper", "vip", "premium",
+                    "deluxe", "gold", "silver", "bronze", "diamond",
+                    "emerald", "ruby", "staff", "owner", "founder",
+                    "manager", "supervisor", "trainee", "trial",
+                    "retired", "former", "head", "lead", "dev",
+                    "developer", "builder", "tech", "support", "legend"
+            );
+
     /**
-     * True for plausible Minecraft nicks: 3–16 chars, start with a
-     * letter, contain only letters/digits/underscore. Rejects NPC and
-     * placeholder names that begin with special chars (#, %, ...).
+     * True for plausible Minecraft nicks: 3–16 chars, letters/digits/
+     * underscore only. A leading underscore is allowed (Minecraft
+     * accounts such as {@code _Dima} are common); only NPC and
+     * placeholder names that begin with other special chars (#, %, ...)
+     * are rejected, plus common rank/role prefixes.
      */
     private static boolean isValidNick(String name) {
 
@@ -436,7 +483,9 @@ public final class NickCache {
             return false;
         }
 
-        if (!Character.isLetter(name.charAt(0))) {
+        char first = name.charAt(0);
+
+        if (!Character.isLetterOrDigit(first) && first != '_') {
             return false;
         }
 
@@ -445,6 +494,11 @@ public final class NickCache {
             if (!Character.isLetterOrDigit(c) && c != '_') {
                 return false;
             }
+        }
+
+        // reject rank/role prefixes (case-insensitive)
+        if (RANK_PREFIXES.contains(name.toLowerCase())) {
+            return false;
         }
 
         return true;

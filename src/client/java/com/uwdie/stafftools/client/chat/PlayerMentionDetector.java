@@ -296,7 +296,10 @@ public final class PlayerMentionDetector {
 
             // the same range found twice by two layers: keep the one
             // that may be repainted, so a /nick guess never hides a
-            // real nick
+            // real nick. When both are repaintable, prefer the player
+            // who is actually online (real tab-list entry) over an
+            // offline/alias guess — this is what prevents punishing
+            // the wrong account when two layers claim the same span.
             if (!result.isEmpty()) {
 
                 PlayerMention last =
@@ -307,6 +310,15 @@ public final class PlayerMentionDetector {
 
                     if (mention.highlight() &&
                             !last.highlight()) {
+
+                        result.set(
+                                result.size() - 1,
+                                mention
+                        );
+                    } else if (mention.highlight() &&
+                            last.highlight() &&
+                            isOnline(mention.player()) &&
+                            !isOnline(last.player())) {
 
                         result.set(
                                 result.size() - 1,
@@ -324,6 +336,35 @@ public final class PlayerMentionDetector {
         }
 
         return result;
+    }
+
+    /** True when the player is currently in the tab list (online). */
+    private static boolean isOnline(PlayerContext player) {
+
+        if (player == null ||
+                player.uuid() == null) {
+
+            return false;
+        }
+
+        var handler =
+                net.minecraft.client.MinecraftClient.getInstance()
+                        .getNetworkHandler();
+
+        if (handler == null) {
+            return false;
+        }
+
+        for (var entry : handler.getPlayerList()) {
+
+            if (player.uuid().equals(
+                    entry.getProfile().id())) {
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     static List<PlayerMention> applyNickHighlightSetting(

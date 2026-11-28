@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.5.2-resync
+
+### Fixes
+- **Nick detection conflicts** — when all detection layers are enabled, `merge` now prefers the online (tab-list) player over an offline/alias guess at the same range, preventing punishing the wrong account (`Glebatty` ↔ `Mr67`).
+- **Stale cache mappings** — `NickCache.remember(PlayerContext)` upgrades placeholder entries to the real online UUID; `loadFromDatabase` never downgrades an online entry.
+- **Essentials nick tracker** — a nick now belongs to one account only; `learn` drops stale mappings and `observeMessage` removes the old nick on change.
+- **Display-name matching** — `PlayerResolver.resolveByDisplayName` uses word-boundary instead of raw `contains`, so a display name that is a substring of a longer word no longer claims it.
+- **Underscore nicks** — nicks starting with `_` (e.g. `_Dima`) are now stored in the DB (`isValidNick` allows a leading `_`).
+- **`/stdb cleardb`** — full DB wipe now works (FTS5 `delete-all` instead of `rebuild`, which threw `corrupt vtab`); requires double confirmation (`/stdb cleardb 1`).
+- **`/stdb search` / `hardsearch`** — added pagination (`[page]` arg + `[<< Page N/M >>]` nav) so large result sets no longer flood the chat.
+
 ## v1.5.1-resync
 
 ### New features

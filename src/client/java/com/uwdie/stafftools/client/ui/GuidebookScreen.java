@@ -159,12 +159,17 @@ public class GuidebookScreen extends StScreen {
         h2("База данных (/stdb)");
         p("Ники, наказания и аудит хранятся в SQLite (config/stafftools.db).");
         bullet("/stdb list [page] — список ников (кликабельны).");
-        bullet("/stdb search <текст> — поиск ников по вхождению.");
-        bullet("/stdb hardsearch <текст> — то же, явный поиск.");
+        bullet("/stdb search <текст> [страница] — поиск ников "
+                + "по вхождению (с пагинацией).");
+        bullet("/stdb hardsearch <текст> [страница] — то же, "
+                + "явный поиск.");
         bullet("/stdb status — размер файла и количество строк.");
         bullet("/stdb reload — перезагрузить кэш ников из БД.");
         bullet("/stdb delete <ник> — удалить ник из БД.");
         bullet("/stdb export — экспорт всей БД в CSV (config/).");
+        bullet("/stdb clearaudit — очистить журнал аудита.");
+        bullet("/stdb cleardb — полная очистка БД (нужно "
+                + "подтверждение: /stdb cleardb 1).");
 
         h2("Темы и интерфейс");
         p("12 тем с градиентами, анимации, свечение, скорость "
@@ -258,12 +263,16 @@ public class GuidebookScreen extends StScreen {
         p("Nicks, punishments and audit are stored in SQLite "
                 + "(config/stafftools.db).");
         bullet("/stdb list [page] — nick list (clickable).");
-        bullet("/stdb search <text> — substring nick search.");
-        bullet("/stdb hardsearch <text> — same, explicit.");
+        bullet("/stdb search <text> [page] — substring nick search "
+                + "(paginated).");
+        bullet("/stdb hardsearch <text> [page] — same, explicit.");
         bullet("/stdb status — file size and row counts.");
         bullet("/stdb reload — reload nick cache from DB.");
         bullet("/stdb delete <nick> — remove a nick.");
         bullet("/stdb export — export full DB to CSV (config/).");
+        bullet("/stdb clearaudit — clear the audit log.");
+        bullet("/stdb cleardb — full DB wipe (needs confirmation: "
+                + "/stdb cleardb 1).");
 
         h2("Themes and interface");
         p("12 gradient themes, animations, glow, animation speed and "

@@ -407,10 +407,18 @@ public final class EssentialsNickTracker {
         }
 
         String key = clean.toLowerCase(Locale.ROOT);
+
+        // A nick can only belong to one account. If it was previously
+        // learned for somebody else, drop that stale mapping first —
+        // otherwise resolving the nick returns the wrong player.
         TrackedNick existing = byNick.get(key);
         if (existing != null) {
-            existing.touch();
-            return;
+            if (existing.owner.name()
+                    .equalsIgnoreCase(owner.name())) {
+                existing.touch();
+                return;
+            }
+            byNick.remove(key);
         }
 
         byNick.put(key, new TrackedNick(owner));
@@ -467,6 +475,10 @@ public final class EssentialsNickTracker {
             }
 
             if (owner != null) {
+                // The old nick is no longer the player's current one:
+                // drop it so it can never resolve to them again.
+                byNick.remove(
+                        oldNick.toLowerCase(Locale.ROOT));
                 learn(newNick, owner);
                 return;
             }

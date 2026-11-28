@@ -21,7 +21,10 @@ import java.util.Locale;
  *       (paginated, 20 per page).</li>
  *   <li>{@code /stdb status} — DB file size, row counts.</li>
  *   <li>{@code /stdb reload} — reload the nick cache from the DB.</li>
- *   <li>{@code /stdb clear} — wipe all nicks from the DB.</li>
+ *   <li>{@code /stdb export} — export the whole DB to CSV files.</li>
+ *   <li>{@code /stdb clearaudit} — wipe the audit log.</li>
+ *   <li>{@code /stdb cleardb [confirm]} — full wipe; requires
+ *       {@code /stdb cleardb 1} to actually run.</li>
  * </ul>
  */
 public final class DbCommand {
@@ -86,7 +89,7 @@ public final class DbCommand {
                                                                 com.mojang.brigadier
                                                                         .arguments
                                                                         .StringArgumentType
-                                                                        .greedyString())
+                                                                        .word())
                                                         .executes(ctx -> {
                                                             search(
                                                                     com.mojang.brigadier
@@ -94,9 +97,28 @@ public final class DbCommand {
                                                                             .StringArgumentType
                                                                             .getString(
                                                                                     ctx,
-                                                                                    "text"));
+                                                                                    "text"),
+                                                                    0);
                                                             return 1;
-                                                        })))
+                                                        })
+                                                        .then(ClientCommandManager
+                                                                .argument("page",
+                                                                        IntegerArgumentType
+                                                                                .integer(0))
+                                                                .executes(ctx -> {
+                                                                    search(
+                                                                            com.mojang.brigadier
+                                                                                    .arguments
+                                                                                    .StringArgumentType
+                                                                                    .getString(
+                                                                                            ctx,
+                                                                                            "text"),
+                                                                            IntegerArgumentType
+                                                                                    .getInteger(
+                                                                                            ctx,
+                                                                                            "page"));
+                                                                    return 1;
+                                                                }))))
                                         .then(ClientCommandManager
                                                 .literal("search")
                                                 .then(ClientCommandManager
@@ -104,7 +126,7 @@ public final class DbCommand {
                                                                 com.mojang.brigadier
                                                                         .arguments
                                                                         .StringArgumentType
-                                                                        .greedyString())
+                                                                        .word())
                                                         .executes(ctx -> {
                                                             searchContains(
                                                                     com.mojang.brigadier
@@ -112,9 +134,28 @@ public final class DbCommand {
                                                                             .StringArgumentType
                                                                             .getString(
                                                                                     ctx,
-                                                                                    "text"));
+                                                                                    "text"),
+                                                                    0);
                                                             return 1;
-                                                        })))
+                                                        })
+                                                        .then(ClientCommandManager
+                                                                .argument("page",
+                                                                        IntegerArgumentType
+                                                                                .integer(0))
+                                                                .executes(ctx -> {
+                                                                    searchContains(
+                                                                            com.mojang.brigadier
+                                                                                    .arguments
+                                                                                    .StringArgumentType
+                                                                                    .getString(
+                                                                                            ctx,
+                                                                                            "text"),
+                                                                            IntegerArgumentType
+                                                                                    .getInteger(
+                                                                                            ctx,
+                                                                                            "page"));
+                                                                    return 1;
+                                                                }))))
                                         .then(ClientCommandManager
                                                 .literal("delete")
                                                 .then(ClientCommandManager
@@ -144,7 +185,25 @@ public final class DbCommand {
                                                 .executes(ctx -> {
                                                     clearAudit();
                                                     return 1;
-                                                }))));
+                                                }))
+                                        .then(ClientCommandManager
+                                                .literal("cleardb")
+                                                .executes(ctx -> {
+                                                    clearDb(0);
+                                                    return 1;
+                                                })
+                                                .then(ClientCommandManager
+                                                        .argument("confirm",
+                                                                IntegerArgumentType
+                                                                        .integer(0))
+                                                        .executes(ctx -> {
+                                                            clearDb(
+                                                                    IntegerArgumentType
+                                                                            .getInteger(
+                                                                                    ctx,
+                                                                                    "confirm"));
+                                                            return 1;
+                                                        })))));
     }
 
     private static void listPage(int page) {
@@ -191,50 +250,7 @@ public final class DbCommand {
             msg("no nicks stored");
         }
 
-        // single-line nav: only arrows clickable
-        Text nav = Text.literal("[ ").setStyle(
-                Style.EMPTY.withColor(muted()));
-
-        if (page > 0) {
-            nav = nav.copy().append(
-                    Text.literal("<<").setStyle(
-                            Style.EMPTY.withColor(accent())
-                                    .withClickEvent(
-                                            new net.minecraft.text.ClickEvent
-                                                    .RunCommand(
-                                                    "/stdb list "
-                                                            + (page - 1)))));
-        } else {
-            nav = nav.copy().append(
-                    Text.literal("<<").setStyle(
-                            Style.EMPTY.withColor(muted())));
-        }
-
-        nav = nav.copy().append(
-                Text.literal(" Page " + (page + 1) + "/" + totalPages
-                        + " ").setStyle(
-                        Style.EMPTY.withColor(muted())));
-
-        if (page < totalPages - 1) {
-            nav = nav.copy().append(
-                    Text.literal(">>").setStyle(
-                            Style.EMPTY.withColor(accent())
-                                    .withClickEvent(
-                                            new net.minecraft.text.ClickEvent
-                                                    .RunCommand(
-                                                    "/stdb list "
-                                                            + (page + 1)))));
-        } else {
-            nav = nav.copy().append(
-                    Text.literal(">>").setStyle(
-                            Style.EMPTY.withColor(muted())));
-        }
-
-        nav = nav.copy().append(
-                Text.literal(" ]").setStyle(
-                        Style.EMPTY.withColor(muted())));
-
-        client.inGameHud.getChatHud().addMessage(nav);
+        nav("/stdb list", page, totalPages);
     }
 
     private static void status() {
@@ -275,7 +291,7 @@ public final class DbCommand {
         msg("Nick cache reloaded from database");
     }
 
-    private static void search(String text) {
+    private static void search(String text, int page) {
 
         MinecraftClient client = MinecraftClient.getInstance();
 
@@ -292,14 +308,24 @@ public final class DbCommand {
 
         var results = db.searchNicks(text);
 
-        header("Search: " + text + " (" + results.size() + " found)");
+        int totalPages = Math.max(
+                1, (results.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+
+        page = Math.clamp(page, 0, totalPages - 1);
+
+        header("Search: " + text + " (" + results.size()
+                + " found, page " + (page + 1) + "/" + totalPages + ")");
 
         if (results.isEmpty()) {
             msg("no matches");
             return;
         }
 
-        for (var r : results) {
+        int from = page * PAGE_SIZE;
+        int to = Math.min(from + PAGE_SIZE, results.size());
+
+        for (int i = from; i < to; i++) {
+            var r = results.get(i);
             String nick = r.name();
             NickCache.get().markIgnored(nick);
             String line = "  " + nick;
@@ -314,10 +340,12 @@ public final class DbCommand {
                                                     .CopyToClipboard(
                                                     nick))));
         }
+
+        nav("/stdb hardsearch " + text, page, totalPages);
     }
 
     /** Contains-match search with pagination (like the old /stnicks). */
-    private static void searchContains(String text) {
+    private static void searchContains(String text, int page) {
 
         MinecraftClient client = MinecraftClient.getInstance();
 
@@ -342,12 +370,20 @@ public final class DbCommand {
         int totalPages = Math.max(
                 1, (all.size() + PAGE_SIZE - 1) / PAGE_SIZE);
 
-        header("Nicks containing " + text + " ("
-                + all.size() + " found, page 1/" + totalPages + ")");
+        page = Math.clamp(page, 0, totalPages - 1);
 
-        int to = Math.min(PAGE_SIZE, all.size());
+        header("Nicks containing " + text + " (" + all.size()
+                + " found, page " + (page + 1) + "/" + totalPages + ")");
 
-        for (int i = 0; i < to; i++) {
+        if (all.isEmpty()) {
+            msg("no matches");
+            return;
+        }
+
+        int from = page * PAGE_SIZE;
+        int to = Math.min(from + PAGE_SIZE, all.size());
+
+        for (int i = from; i < to; i++) {
             String nick = all.get(i);
             NickCache.get().markIgnored(nick);
             client.inGameHud.getChatHud().addMessage(
@@ -359,9 +395,7 @@ public final class DbCommand {
                                                     nick))));
         }
 
-        if (all.isEmpty()) {
-            msg("no matches");
-        }
+        nav("/stdb search " + text, page, totalPages);
     }
 
     private static void delete(String nick) {
@@ -494,7 +528,107 @@ public final class DbCommand {
         msg("Audit log cleared");
     }
 
+    /**
+     * Two-step full wipe. The first call only warns; the second call
+     * (with {@code confirm 1}) actually clears every table. This
+     * protects against a mistyped command destroying the whole DB.
+     */
+    private static void clearDb(int confirm) {
+
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        if (client.inGameHud == null) {
+            return;
+        }
+
+        Database db = Database.get();
+
+        if (db == null) {
+            msg("Database not initialized");
+            return;
+        }
+
+        if (confirm != 1) {
+            header("⚠ FULL DATABASE WIPE");
+            msg("This deletes ALL nicks, punishments and audit.");
+            msg("Run again to confirm:");
+            msg("  /stdb cleardb 1");
+            return;
+        }
+
+        int removed = db.clearAll();
+
+        if (removed < 0) {
+            msg("Database clear FAILED (see audit log).");
+            return;
+        }
+
+        // the in-memory cache must not keep stale rows either
+        NickCache.get().clear();
+
+        msg("Database cleared: removed " + removed + " nick(s), "
+                + "punishments and audit wiped.");
+    }
+
     // ---- helpers ----
+
+    /**
+     * Single-line {@code [<< Page N/M >>]} navigation. {@code base} is
+     * the command without the page (e.g. {@code "/stdb list"}); the
+     * arrows append the previous/next page number.
+     */
+    private static void nav(String base, int page, int totalPages) {
+
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        if (client.inGameHud == null) {
+            return;
+        }
+
+        Text nav = Text.literal("[ ").setStyle(
+                Style.EMPTY.withColor(muted()));
+
+        if (page > 0) {
+            nav = nav.copy().append(
+                    Text.literal("<<").setStyle(
+                            Style.EMPTY.withColor(accent())
+                                    .withClickEvent(
+                                            new net.minecraft.text.ClickEvent
+                                                    .RunCommand(
+                                                    base + " "
+                                                            + (page - 1)))));
+        } else {
+            nav = nav.copy().append(
+                    Text.literal("<<").setStyle(
+                            Style.EMPTY.withColor(muted())));
+        }
+
+        nav = nav.copy().append(
+                Text.literal(" Page " + (page + 1) + "/" + totalPages
+                        + " ").setStyle(
+                        Style.EMPTY.withColor(muted())));
+
+        if (page < totalPages - 1) {
+            nav = nav.copy().append(
+                    Text.literal(">>").setStyle(
+                            Style.EMPTY.withColor(accent())
+                                    .withClickEvent(
+                                            new net.minecraft.text.ClickEvent
+                                                    .RunCommand(
+                                                    base + " "
+                                                            + (page + 1)))));
+        } else {
+            nav = nav.copy().append(
+                    Text.literal(">>").setStyle(
+                            Style.EMPTY.withColor(muted())));
+        }
+
+        nav = nav.copy().append(
+                Text.literal(" ]").setStyle(
+                        Style.EMPTY.withColor(muted())));
+
+        client.inGameHud.getChatHud().addMessage(nav);
+    }
 
     private static void header(String s) {
         MinecraftClient.getInstance().inGameHud.getChatHud()
